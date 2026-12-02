@@ -262,7 +262,7 @@ function defaultSettings(){
   return {
     heightCm:175, age:20, sex:'male',
     startWeightKg:75, goalWeightKg:73, startDate: todayStr(),
-    calorieFloorKcal:1800, proteinMinG:140, fatMaxG:null,
+    calorieFloorKcal:1800, proteinMinG:115, fatMaxG:null,
     estMaintenanceKcal:2650,
     simpleTargetKcal:2200, simpleDeficitKcal:450,
     mode:'simple', adaptiveTargetKcal:null, adaptiveMaintenanceKcal:null, adaptiveLastUpdated:null,
@@ -538,8 +538,9 @@ function weekTotals(dateStr){
    VERSION — bump APP_VERSION and add a line to CHANGELOG with every
    meaningful change, so the Plan tab can show what build you're on.
    ========================================================================= */
-const APP_VERSION = '2026-12-02';
+const APP_VERSION = '2026-12-02.1';
 const CHANGELOG = [
+  { v: '2026-12-02.1', notes: 'Lowered the default protein floor from 140g to 115g — the old number was never hit even with a protein shake. 115g is sized to be clearable on a genuinely good day on the new mess (two guaranteed chicken meals + roti + breakfast), no shake required. This only changes the default for a fresh install; an existing device keeps whatever you\'ve already set in Plan → Protein floor (g), so update that field by hand if you want the new number.' },
   { v: '2026-12-02', notes: 'Removed the Tuesday/Saturday cheat-lunch toggles, the alternating cheat-Sunday logic, and the Thursday chenna-poori cap — the new mess menu is the same every day (guaranteed chicken at lunch and dinner), so there are no more cheat days to track. Daily target is now one flat number (plus your step-count bonus); cornflakes allowance is spread evenly across the week instead of tied to specific days.' },
   { v: '2026-11-25', notes: 'AI estimate backend switched from Gemini to Groq (gpt-oss-120b) after a sustained account-level rate-limit block on Gemini\'s free tier. Also deepened the estimate\'s reasoning and added a macro/calorie consistency check, so protein/carbs/fat now add up to the stated calories instead of drifting.' },
   { v: '2026-11-19', notes: 'Fixed the Sunday cheat-day toggle — it was saving but nothing actually read it, so it did nothing. Added a "last week" review card on Trends: what went over, protein/fat misses, missed logging days, weight change — plus an optional "Get AI insights" button that looks at what you actually ate and calls out specific foods to cut down on, what to eat more of, and concrete swaps. AI estimate accuracy: branded products now use a live search lookup for the real label instead of guessing from memory.' },
