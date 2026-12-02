@@ -269,12 +269,8 @@ function defaultSettings(){
     cardioMultiplier:0.5,
     plan:{
       cornflakesOn:true,
-      thursdayCap:true,
-      tuesdayShawarmaCount:2,
-      saturdayShawarmaCount:2,
       stepGoal:12500,
     },
-    cheatSundayAnchor: mostRecentSunday(todayStr()), // this anchor Sunday IS a cheat sunday; alternates from there
     lastExportAt: null,
     aiEstimate: { workerUrl: null, appSecret: null }, // your own Cloudflare Worker — see Plan tab
     weeklyInsightCache: null, // {weekStart, topLine, cutDown, eatMore, swaps} — cached AI weekly review, one call per week
@@ -314,26 +310,8 @@ function addDays(s,n){const d=parseD(s); d.setDate(d.getDate()+n); return dstr(d
 function weekdayOf(s){return parseD(s).getDay();} // 0=Sun..6=Sat
 const WD_NAMES=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 function mondayOf(s){const wd=weekdayOf(s); const diff=(wd===0?-6:1-wd); return addDays(s,diff);}
-function mostRecentSunday(s){const wd=weekdayOf(s); return addDays(s,-wd);}
 function fmtDateLong(s){const d=parseD(s); return d.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});}
 function fmtDateShort(s){const d=parseD(s); return d.toLocaleDateString(undefined,{month:'short',day:'numeric'});}
-function isCheatSundayWeek(dateStr, anchor){
-  const anchorMon = mondayOf(anchor);
-  const thisMon = mondayOf(dateStr);
-  const weeks = Math.round((parseD(thisMon)-parseD(anchorMon))/(7*864e5));
-  return (weeks % 2 === 0);
-}
-function effectiveCheatSunday(dateStr, settings){
-  const override = state.days[dateStr]?.isCheatSunday;
-  return override!=null ? override : isCheatSundayWeek(dateStr, settings.cheatSundayAnchor);
-}
-function isLunchCheatDay(dateStr, settings){
-  const wd = weekdayOf(dateStr);
-  if(wd===2 || wd===6) return true; // Tue, Sat
-  if(wd===0) return effectiveCheatSunday(dateStr, settings);
-  return false;
-}
-function isThursday(dateStr){return weekdayOf(dateStr)===4;}
 
 /* ---------------- app state ---------------- */
 const state = {
@@ -341,7 +319,7 @@ const state = {
   settings: defaultSettings(),
   foods: [],
   logsByDate: {}, // date -> [log entries]
-  days: {}, // date -> {date,steps,weightKg,waistCm,isCheatSunday}
+  days: {}, // date -> {date,steps,weightKg,waistCm}
   skips: [],
   activeTab:'today',
   todayDate: todayStr(),
@@ -500,42 +478,26 @@ function computeWeeklyPlan(){
   const base = currentBaseTarget();
   const p = s.plan;
 
-  const tueExtra = p.tuesdayShawarmaCount>=2 ? 600 : 100;
-  const satExtra = p.saturdayShawarmaCount>=2 ? 600 : 100;
-  const sunExtra = 300;
-  // poori (~100 kcal each) is much lighter than the bhatura this was originally priced on;
-  // capped = 2 poori + 1 chenna bowl, free = a rough 3.5 poori + 2 chenna guess — both rough,
-  // correct once real Thursday logs come in
-  const thuExtra = p.thursdayCap ? 100 : 400;
   const cornflakesWeekly = p.cornflakesOn ? 750 : 0;
   const stepBonusDaily = Math.max(0, (p.stepGoal - STEP_BASELINE)/1000*KCAL_PER_1000_STEPS);
 
-  const plannedExtraWeekly = tueExtra + satExtra + sunExtra + thuExtra + cornflakesWeekly;
-  const dailyBase = base - (plannedExtraWeekly/7) + stepBonusDaily;
+  const dailyBase = base - (cornflakesWeekly/7) + stepBonusDaily;
 
-  const weeklyBudget = dailyBase*7 + plannedExtraWeekly;
+  const weeklyBudget = dailyBase*7 + cornflakesWeekly;
   const maintenance = currentMaintenance();
   const maintenanceWeekly = maintenance*7;
   const weeklyDeficit = maintenanceWeekly - weeklyBudget;
   const weeklyLossKg = weeklyDeficit / KCAL_PER_KG;
 
-  return {dailyBase, tueExtra, satExtra, sunExtra, thuExtra, cornflakesWeekly, stepBonusDaily, weeklyBudget, weeklyDeficit, weeklyLossKg, maintenance, maintenanceWeekly};
+  return {dailyBase, cornflakesWeekly, stepBonusDaily, weeklyBudget, weeklyDeficit, weeklyLossKg, maintenance, maintenanceWeekly};
 }
 
 function dayTargetFor(dateStr){
-  const s = state.settings;
   const plan = computeWeeklyPlan();
-  const wd = weekdayOf(dateStr);
-  let extra = 0;
-  if(wd===2) extra += plan.tueExtra;
-  if(wd===6) extra += plan.satExtra;
-  if(wd===0 && effectiveCheatSunday(dateStr, s)) extra += plan.sunExtra*2;
-  if(isThursday(dateStr)) extra += plan.thuExtra;
-
   const steps = state.days[dateStr]?.steps;
   const stepBonus = steps!=null ? Math.max(0,(steps-STEP_BASELINE)/1000*KCAL_PER_1000_STEPS) : plan.stepBonusDaily;
 
-  return Math.round(plan.dailyBase - plan.stepBonusDaily + stepBonus + extra);
+  return Math.round(plan.dailyBase - plan.stepBonusDaily + stepBonus);
 }
 
 function projectedGoalDate(){
@@ -576,8 +538,10 @@ function weekTotals(dateStr){
    VERSION — bump APP_VERSION and add a line to CHANGELOG with every
    meaningful change, so the Plan tab can show what build you're on.
    ========================================================================= */
-const APP_VERSION = '2026-11-19';
+const APP_VERSION = '2026-12-02';
 const CHANGELOG = [
+  { v: '2026-12-02', notes: 'Removed the Tuesday/Saturday cheat-lunch toggles, the alternating cheat-Sunday logic, and the Thursday chenna-poori cap — the new mess menu is the same every day (guaranteed chicken at lunch and dinner), so there are no more cheat days to track. Daily target is now one flat number (plus your step-count bonus); cornflakes allowance is spread evenly across the week instead of tied to specific days.' },
+  { v: '2026-11-25', notes: 'AI estimate backend switched from Gemini to Groq (gpt-oss-120b) after a sustained account-level rate-limit block on Gemini\'s free tier. Also deepened the estimate\'s reasoning and added a macro/calorie consistency check, so protein/carbs/fat now add up to the stated calories instead of drifting.' },
   { v: '2026-11-19', notes: 'Fixed the Sunday cheat-day toggle — it was saving but nothing actually read it, so it did nothing. Added a "last week" review card on Trends: what went over, protein/fat misses, missed logging days, weight change — plus an optional "Get AI insights" button that looks at what you actually ate and calls out specific foods to cut down on, what to eat more of, and concrete swaps. AI estimate accuracy: branded products now use a live search lookup for the real label instead of guessing from memory.' },
   { v: '2026-11-13', notes: 'Added a quantity stepper when logging — ×3 roti is one tap-through now, not three. AI estimate also asks instead of guessing when you give a price-based pack size (e.g. "20rs packet"), since that guess was unreliable.' },
   { v: '2026-11-10', notes: 'AI estimate: carries over text already typed (search bar / craving field) and skips the redundant retype box; added a "Check again" button so editing name/serving actually re-asks the AI; eggs now default to medium not large.' },
@@ -877,15 +841,12 @@ function renderToday(){
   const barClass = totals.kcal>target ? 'danger' : (pct>85?'warn':'accent');
 
   const proteinPct = Math.min(100, (totals.protein/s.proteinMinG)*100);
-  // scale the fat ceiling with the day's actual calorie budget — a flat gram cap makes no
-  // sense on cheat days, which are deliberately a bigger budget by design
+  // scale the fat ceiling with the day's actual calorie budget (varies a little with steps)
   const weekPlan = computeWeeklyPlan();
   const fatMaxToday = s.fatMaxG ? Math.round(s.fatMaxG * (target/weekPlan.dailyBase)) : null;
   const fatPct = fatMaxToday ? Math.min(100, (totals.fat/fatMaxToday)*100) : 0;
   const fatOver = fatMaxToday && totals.fat>fatMaxToday;
   const fatBarClass = fatOver ? 'danger' : (fatPct>85?'warn':'accent');
-  const cheatToday = isLunchCheatDay(d, s);
-  const thuToday = isThursday(d);
 
   // the gap-window nudge is about where you are RIGHT NOW relative to class —
   // meaningless when browsing a past or future day
@@ -922,23 +883,6 @@ function renderToday(){
   const stepGoal = s.plan.stepGoal;
   const stepPct = stepsVal!=null ? Math.min(100,(stepsVal/stepGoal)*100) : 0;
 
-  let sundayToggle = '';
-  if(weekdayOf(d)===0){
-    const override = state.days[d]?.isCheatSunday;
-    const guess = isCheatSundayWeek(d, s.cheatSundayAnchor);
-    const effective = override!=null ? override : guess;
-    sundayToggle = `
-      <div class="card">
-        <div class="row between">
-          <div>
-            <div class="label">Cheat Sunday?</div>
-            <div class="sub">Guessed: ${guess?'yes':'no'} (every other week)</div>
-          </div>
-          <label class="switch"><input type="checkbox" id="sundayCheatToggle" ${effective?'checked':''}><span class="track"></span><span class="knob"></span></label>
-        </div>
-      </div>`;
-  }
-
   const mealGroups = MEALS.map(m=>{
     const items = logs.filter(l=>l.meal===m.k);
     if(!items.length) return '';
@@ -960,17 +904,13 @@ function renderToday(){
       <div class="num-xl" style="color:${remaining<0?'var(--danger)':'var(--fg)'}">${Math.round(remaining)}</div>
       <div class="sub" style="margin:6px 0 10px;">of ${target} target${stepsVal!=null && stepsVal>STEP_BASELINE?' (steps bonus included)':''}</div>
       <div class="bar-track"><div class="bar-fill ${barClass}" style="width:${pct}%"></div></div>
-      <div class="row between" style="margin-top:14px;">
-        ${cheatToday ? '<span class="pill pill-cheat">Cheat day</span>' : '<span class="pill pill-muted">Normal day</span>'}
-        ${thuToday ? '<span class="pill pill-cheat">Chenna poori</span>' : ''}
-      </div>
     </div>
 
     <div class="card">
       <div class="row between" style="margin-bottom:10px;"><span class="label">Protein</span><span class="sub num">${Math.round(totals.protein)} / ${s.proteinMinG} g</span></div>
       <div class="bar-track"><div class="bar-fill ${proteinPct>=100?'accent':'warn'}" style="width:${proteinPct}%"></div></div>
       ${s.fatMaxG ? `
-      <div class="row between" style="margin:14px 0 10px;"><span class="label">Fat</span><span class="sub num" style="${fatOver?'color:var(--danger);':''}">${Math.round(totals.fat)} / ${fatMaxToday} g${cheatToday||thuToday?' (cheat day)':''}</span></div>
+      <div class="row between" style="margin:14px 0 10px;"><span class="label">Fat</span><span class="sub num" style="${fatOver?'color:var(--danger);':''}">${Math.round(totals.fat)} / ${fatMaxToday} g</span></div>
       <div class="bar-track"><div class="bar-fill ${fatBarClass}" style="width:${fatPct}%"></div></div>
       ` : ''}
       <div class="grid${s.fatMaxG?'2':'3'}" style="margin-top:12px;">
@@ -982,7 +922,6 @@ function renderToday(){
 
     ${bannerHtml}
     ${backupNudgeHtml}
-    ${sundayToggle}
 
     <div class="card">
       <div class="row between">
@@ -1006,9 +945,6 @@ function renderToday(){
   document.getElementById('stepsInput')?.addEventListener('change', e=>{
     const v = e.target.value===''?null:Number(e.target.value);
     saveDay(d, {steps:v});
-  });
-  document.getElementById('sundayCheatToggle')?.addEventListener('change', e=>{
-    saveDay(d, {isCheatSunday:e.target.checked});
   });
 }
 
@@ -1643,29 +1579,8 @@ function renderPlan(){
 
     <div class="card stack">
       <div class="row between">
-        <div><div style="font-weight:700;">Cornflakes breakfast</div><div class="sub">Mon/Wed/Fri + cheat Sundays, ~750 kcal/week</div></div>
+        <div><div style="font-weight:700;">Cornflakes breakfast</div><div class="sub">Spread evenly across every day, ~750 kcal/week</div></div>
         <label class="switch"><input type="checkbox" id="planCornflakes" ${p.cornflakesOn?'checked':''}><span class="track"></span><span class="knob"></span></label>
-      </div>
-      <div class="hr"></div>
-      <div class="row between">
-        <div><div style="font-weight:700;">Cap Thursday</div><div class="sub">2 poori + 1 chenna bowl, instead of until full (saves ~300/week)</div></div>
-        <label class="switch"><input type="checkbox" id="planThursday" ${p.thursdayCap?'checked':''}><span class="track"></span><span class="knob"></span></label>
-      </div>
-      <div class="hr"></div>
-      <div class="row between">
-        <div><div style="font-weight:700;">Tuesday cheat lunch</div><div class="sub">How many shawarma/burgers</div></div>
-        <div class="segmented" style="width:120px;" id="planTue">
-          <button data-v="1" class="${p.tuesdayShawarmaCount===1?'active':''}">1</button>
-          <button data-v="2" class="${p.tuesdayShawarmaCount===2?'active':''}">2</button>
-        </div>
-      </div>
-      <div class="hr"></div>
-      <div class="row between">
-        <div><div style="font-weight:700;">Saturday cheat lunch</div><div class="sub">How many shawarma/burgers</div></div>
-        <div class="segmented" style="width:120px;" id="planSat">
-          <button data-v="1" class="${p.saturdayShawarmaCount===1?'active':''}">1</button>
-          <button data-v="2" class="${p.saturdayShawarmaCount===2?'active':''}">2</button>
-        </div>
       </div>
       <div class="hr"></div>
       <div class="row between">
@@ -1750,10 +1665,7 @@ function renderPlan(){
   });
 
   document.getElementById('planCornflakes').addEventListener('change', e=>{ s.plan.cornflakesOn=e.target.checked; saveSettings(); renderAll(); });
-  document.getElementById('planThursday').addEventListener('change', e=>{ s.plan.thursdayCap=e.target.checked; saveSettings(); renderAll(); });
   document.getElementById('planSteps').addEventListener('change', e=>{ s.plan.stepGoal=Number(e.target.value)||10000; saveSettings(); renderAll(); });
-  document.querySelectorAll('#planTue button').forEach(b=>b.addEventListener('click', ()=>{ s.plan.tuesdayShawarmaCount=Number(b.dataset.v); saveSettings(); renderAll(); }));
-  document.querySelectorAll('#planSat button').forEach(b=>b.addEventListener('click', ()=>{ s.plan.saturdayShawarmaCount=Number(b.dataset.v); saveSettings(); renderAll(); }));
   document.getElementById('saveStatsBtn').addEventListener('click', ()=>{
     s.startWeightKg = Number(document.getElementById('setStart').value)||s.startWeightKg;
     s.goalWeightKg = Number(document.getElementById('setGoal').value)||s.goalWeightKg;
@@ -1893,13 +1805,9 @@ function buildWeeklyReviewPayload(r){
     const t = totalsFor(d);
     const target = dayTargetFor(d);
     const wd = weekdayOf(d);
-    const isCheatDay = (wd===0 && effectiveCheatSunday(d, s))
-      || (wd===2 && s.plan.tuesdayShawarmaCount>=2)
-      || (wd===6 && s.plan.saturdayShawarmaCount>=2);
     return {
       date: d,
       weekday: WD_NAMES[wd],
-      isCheatDay,
       targetKcal: Math.round(target),
       loggedKcal: Math.round(t.kcal),
       over: Math.round(t.kcal-target),
